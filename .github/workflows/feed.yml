@@ -23,13 +23,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/configure-pages@v5
+        id: pages
       - run: python scripts/build_feed.py public/feed.xml
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
       - run: printf '<!doctype html><title>Blu Breeze feed</title><p><a href="feed.xml">feed.xml</a></p>' > public/index.html
       - name: Publish music library (royalty-free tracks for Reels)
         run: if [ -d music ]; then cp -r music public/music; ls public/music; fi
       - name: Publish post media (Reels/images for Buffer)
         run: if [ -d media ]; then cp -r media public/media; ls -R public/media; fi
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

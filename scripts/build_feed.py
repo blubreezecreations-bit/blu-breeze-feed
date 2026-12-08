@@ -1,13 +1,24 @@
 """Fetch the Blu Breeze blog feed from Shopify (theme template /blogs/blog?view=rss, which
 includes each post's featured image; Shopify's own .atom feed does not) and publish it as a clean RSS 2.0 file
 that Pinterest auto-publish can read. Runs in GitHub Actions; no secrets needed."""
-import email.utils, html, re, sys, urllib.request, xml.etree.ElementTree as ET
+import email.utils, html, os, pathlib, re, sys, urllib.request, xml.etree.ElementTree as ET
 from datetime import datetime
 
 SITE = "https://blubreezecreations.com"
 ATOM = SITE + "/blogs/blog.atom"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "public/feed.xml"
 A = "{http://www.w3.org/2005/Atom}"
+# 2:3 Pinterest pins: media/pins/<article-handle>.jpg (built by blu-breeze-studio/blog-covers) replaces the
+# post's 4:3 featured image in the feed. Published with the rest of media/ on GitHub Pages; PAGES_URL comes
+# from the workflow. Posts without a pin keep their featured image.
+PINS = pathlib.Path(__file__).resolve().parent.parent / "media" / "pins"
+PAGES_URL = os.environ.get("PAGES_URL", "").rstrip("/")
+def pin_for(link, img):
+    handle = link.rstrip("/").rsplit("/", 1)[-1]
+    if PAGES_URL and (PINS / f"{handle}.jpg").is_file():
+        return f"{PAGES_URL}/media/pins/{handle}.jpg"
+    return img
+
 def esc(s): return html.escape(s or "", quote=True)
 def text(html_s):
     t = re.sub(r"<[^>]+>", " ", html.unescape(html_s or ""))
@@ -40,6 +51,7 @@ except Exception as ex:
 
 items = []
 for t in theme_items:
+    t["img"] = pin_for(t["link"], t["img"])
     items.append(f"""    <item>
       <title>{esc(t['title'])}</title>
       <link>{esc(t['link'])}</link>
@@ -64,6 +76,7 @@ for e in root.findall(A + "entry"):
         continue  # Pinterest needs an image; skip posts without one
     src = img.group(1)
     src = "https:" + src if src.startswith("//") else src
+    src = pin_for(link, src)
     pub = e.findtext(A + "published") or e.findtext(A + "updated")
     dt = datetime.fromisoformat(pub.replace("Z", "+00:00"))
     summary = text(e.findtext(A + "summary")) or text(e.findtext(A + "content"))
